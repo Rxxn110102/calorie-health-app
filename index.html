@@ -22,6 +22,7 @@
           </span>
         </div>
         <div class="top-actions" aria-label="快捷操作">
+          <span class="save-status" id="saveStatus">资料已自动保存</span>
           <button class="icon-button" id="resetButton" type="button" title="恢复默认">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4.6 8.5A8 8 0 1 1 4 14"></path>
@@ -82,11 +83,7 @@
                 <legend>性别</legend>
                 <div class="segmented" role="radiogroup" aria-label="性别">
                   <label>
-                    <input type="radio" name="sex" value="unknown" checked>
-                    <span>默认</span>
-                  </label>
-                  <label>
-                    <input type="radio" name="sex" value="female">
+                    <input type="radio" name="sex" value="female" checked>
                     <span>女</span>
                   </label>
                   <label>
@@ -100,22 +97,27 @@
 
           <aside class="summary-card" aria-label="计算结果">
             <div class="summary-main">
-              <span>TDEE</span>
-              <strong id="tdeeValue">--</strong>
+              <span>建议每日摄入</span>
+              <strong id="targetValue">--</strong>
               <small>kcal / 天</small>
+              <p id="summaryNote">比消耗少吃 -- kcal，适合温和减脂。</p>
             </div>
             <div class="summary-stats">
+              <span>
+                <b id="tdeeValue">--</b>
+                <small>每日消耗</small>
+              </span>
               <span>
                 <b id="bmrValue">--</b>
                 <small>基础代谢</small>
               </span>
               <span>
-                <b id="targetValue">--</b>
-                <small>建议摄入</small>
-              </span>
-              <span>
                 <b id="deficitValue">--</b>
                 <small>热量差</small>
+              </span>
+              <span class="bmi-stat" id="bmiStat">
+                <b id="bmiValue">--</b>
+                <small id="bmiLabel">BMI</small>
               </span>
             </div>
           </aside>
@@ -151,16 +153,74 @@
           </div>
         </div>
 
+        <div class="planning-grid">
+          <section class="reverse-card" aria-label="目标反推">
+            <div class="mini-heading">
+              <span>目标反推</span>
+              <strong>想瘦多少，倒推出每天该吃多少</strong>
+            </div>
+            <div class="reverse-controls">
+              <label>
+                <span>周期</span>
+                <input id="reverseMonthsInput" type="number" min="1" max="12" step="0.5" value="3" inputmode="decimal">
+                <b>个月</b>
+              </label>
+              <label>
+                <span>目标减重</span>
+                <input id="reverseKgInput" type="number" min="0.5" max="40" step="0.5" value="5" inputmode="decimal">
+                <b>kg</b>
+              </label>
+              <button id="reverseApplyButton" type="button">应用目标</button>
+            </div>
+            <p id="reverseResult">填写目标后自动计算建议摄入。</p>
+          </section>
+
+          <section class="macro-card" aria-label="三大营养素目标">
+            <div class="mini-heading">
+              <span>营养素目标</span>
+              <strong>不只看热量，也看蛋白、碳水、脂肪</strong>
+            </div>
+            <div class="macro-grid">
+              <span>
+                <b id="proteinTarget">--g</b>
+                <small>蛋白质</small>
+              </span>
+              <span>
+                <b id="carbTarget">--g</b>
+                <small>碳水</small>
+              </span>
+              <span>
+                <b id="fatTarget">--g</b>
+                <small>脂肪</small>
+              </span>
+            </div>
+          </section>
+        </div>
+
         <div class="forecast-grid">
           <div class="chart-panel" aria-label="体重走势">
             <svg id="weightChart" viewBox="0 0 640 260" role="img" aria-labelledby="chartTitle chartDesc">
-              <title id="chartTitle">按当前摄入目标估算的体重走势</title>
-              <desc id="chartDesc">显示当前、60 天和 180 天的估算体重</desc>
+              <title id="chartTitle">预测体重与真实打卡体重走势</title>
+              <desc id="chartDesc">虚线显示预测，实线显示真实体重打卡</desc>
               <line x1="56" y1="210" x2="590" y2="210" class="axis"></line>
               <line x1="56" y1="38" x2="56" y2="210" class="axis"></line>
-              <path id="chartPath" class="chart-line" d=""></path>
+              <path id="forecastPath" class="chart-line forecast-line" d=""></path>
+              <path id="actualPath" class="actual-line" d=""></path>
               <g id="chartPoints"></g>
             </svg>
+            <div class="chart-tools">
+              <div class="chart-legend">
+                <span><i class="legend-dash"></i>预测</span>
+                <span><i class="legend-solid"></i>真实打卡</span>
+              </div>
+              <label class="checkin-control">
+                <span>今日体重</span>
+                <input id="checkinWeightInput" type="number" min="35" max="250" step="0.1" inputmode="decimal">
+                <b>kg</b>
+              </label>
+              <button id="checkinButton" type="button">记录</button>
+              <small id="checkinStatus">还没有体重打卡</small>
+            </div>
           </div>
 
           <div class="forecast-table-wrap">
@@ -188,6 +248,14 @@
             <h2>按目标热量分配早午晚餐</h2>
           </div>
           <div class="meal-split" id="mealSplit">早餐 -- | 午餐 -- | 晚餐 --</div>
+        </div>
+
+        <div class="filter-chips" aria-label="餐食筛选">
+          <button class="filter-chip is-active" type="button" data-action="filter" data-filter="all">全部</button>
+          <button class="filter-chip" type="button" data-action="filter" data-filter="highProtein">高蛋白</button>
+          <button class="filter-chip" type="button" data-action="filter" data-filter="vegetarian">素食</button>
+          <button class="filter-chip" type="button" data-action="filter" data-filter="noSeafood">忌口：不含海鲜</button>
+          <button class="filter-chip" type="button" data-action="filter" data-filter="noBeef">不含牛肉</button>
         </div>
 
         <div id="mealRecommendations" class="meal-recommendations"></div>

@@ -13,7 +13,10 @@ const MEAL_TYPES = [
 ];
 
 const FAVORITES_KEY = "qingran.favoriteMeals.v1";
+const PROFILE_KEY = "qingran.profile.v1";
+const CHECKINS_KEY = "qingran.weightCheckins.v1";
 const VISIBLE_MEALS_PER_TYPE = 3;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const MEALS = {
   breakfast: [
@@ -157,6 +160,30 @@ const MEALS = {
         { name: "胡萝卜", qty: 80, unit: "g" },
         { name: "菜花", qty: 150, unit: "g" }
       ]
+    },
+    {
+      name: "豆腐蘑菇糙米饭",
+      kcal: 570,
+      protein: 31,
+      items: [
+        { name: "北豆腐", qty: 180, unit: "g" },
+        { name: "熟糙米饭", qty: 130, unit: "g" },
+        { name: "蘑菇", qty: 150, unit: "g" },
+        { name: "西兰花", qty: 160, unit: "g" },
+        { name: "橄榄油", qty: 8, unit: "g" }
+      ]
+    },
+    {
+      name: "鹰嘴豆藜麦沙拉",
+      kcal: 590,
+      protein: 29,
+      items: [
+        { name: "熟藜麦", qty: 140, unit: "g" },
+        { name: "鹰嘴豆", qty: 120, unit: "g" },
+        { name: "希腊酸奶酱", qty: 70, unit: "g" },
+        { name: "生菜", qty: 140, unit: "g" },
+        { name: "圣女果", qty: 100, unit: "g" }
+      ]
     }
   ],
   dinner: [
@@ -229,6 +256,30 @@ const MEALS = {
         { name: "香菇", qty: 100, unit: "g" },
         { name: "橄榄油", qty: 7, unit: "g" }
       ]
+    },
+    {
+      name: "菌菇豆腐荞麦碗",
+      kcal: 510,
+      protein: 32,
+      items: [
+        { name: "北豆腐", qty: 190, unit: "g" },
+        { name: "熟荞麦面", qty: 120, unit: "g" },
+        { name: "蘑菇", qty: 160, unit: "g" },
+        { name: "菠菜", qty: 140, unit: "g" },
+        { name: "芝麻酱汁", qty: 14, unit: "g" }
+      ]
+    },
+    {
+      name: "鸡蛋豆腐蔬菜汤",
+      kcal: 490,
+      protein: 33,
+      items: [
+        { name: "鸡蛋", qty: 80, unit: "g" },
+        { name: "嫩豆腐", qty: 180, unit: "g" },
+        { name: "粉丝", qty: 35, unit: "g" },
+        { name: "小白菜", qty: 220, unit: "g" },
+        { name: "香油", qty: 5, unit: "g" }
+      ]
     }
   ]
 };
@@ -240,20 +291,37 @@ const els = {
   heightInput: document.querySelector("#heightInput"),
   activityInput: document.querySelector("#activityInput"),
   methodLabel: document.querySelector("#methodLabel"),
+  saveStatus: document.querySelector("#saveStatus"),
   tdeeValue: document.querySelector("#tdeeValue"),
   bmrValue: document.querySelector("#bmrValue"),
   targetValue: document.querySelector("#targetValue"),
   deficitValue: document.querySelector("#deficitValue"),
+  summaryNote: document.querySelector("#summaryNote"),
+  bmiValue: document.querySelector("#bmiValue"),
+  bmiLabel: document.querySelector("#bmiLabel"),
+  bmiStat: document.querySelector("#bmiStat"),
   goalReadout: document.querySelector("#goalReadout"),
   goalRange: document.querySelector("#goalRange"),
   goalInput: document.querySelector("#goalInput"),
+  reverseMonthsInput: document.querySelector("#reverseMonthsInput"),
+  reverseKgInput: document.querySelector("#reverseKgInput"),
+  reverseResult: document.querySelector("#reverseResult"),
+  reverseApplyButton: document.querySelector("#reverseApplyButton"),
+  proteinTarget: document.querySelector("#proteinTarget"),
+  carbTarget: document.querySelector("#carbTarget"),
+  fatTarget: document.querySelector("#fatTarget"),
   forecastBody: document.querySelector("#forecastBody"),
   healthNote: document.querySelector("#healthNote"),
   mealSplit: document.querySelector("#mealSplit"),
   mealRecommendations: document.querySelector("#mealRecommendations"),
-  chartPath: document.querySelector("#chartPath"),
+  forecastPath: document.querySelector("#forecastPath"),
+  actualPath: document.querySelector("#actualPath"),
   chartPoints: document.querySelector("#chartPoints"),
+  checkinWeightInput: document.querySelector("#checkinWeightInput"),
+  checkinButton: document.querySelector("#checkinButton"),
+  checkinStatus: document.querySelector("#checkinStatus"),
   resetButton: document.querySelector("#resetButton"),
+  filterChips: Array.from(document.querySelectorAll("[data-filter]")),
   presetButtons: Array.from(document.querySelectorAll("[data-preset]"))
 };
 
@@ -261,6 +329,8 @@ const state = {
   targetTouched: false,
   targetCalories: 1600,
   lastTdee: 0,
+  activeMealFilter: "all",
+  checkins: loadCheckins(),
   favoriteMealIds: loadFavorites(),
   mealOffsets: {
     breakfast: 0,
@@ -282,8 +352,66 @@ function readNumber(input, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+function todayKey() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function loadProfile() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}");
+    return saved && typeof saved === "object" ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveProfile() {
+  const profile = getProfile();
+  const payload = {
+    weight: profile.weight,
+    age: profile.age,
+    height: profile.height || "",
+    sex: profile.sex,
+    activity: els.activityInput.value,
+    targetCalories: state.targetCalories
+  };
+
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(payload));
+    if (els.saveStatus) {
+      els.saveStatus.textContent = "资料已自动保存";
+      els.saveStatus.classList.add("is-saved");
+    }
+  } catch {
+    if (els.saveStatus) {
+      els.saveStatus.textContent = "当前浏览器无法保存资料";
+      els.saveStatus.classList.remove("is-saved");
+    }
+  }
+}
+
+function applySavedProfile() {
+  const saved = loadProfile();
+  if (Number.isFinite(Number(saved.weight))) els.weightInput.value = saved.weight;
+  if (Number.isFinite(Number(saved.age))) els.ageInput.value = saved.age;
+  if (saved.height !== undefined) els.heightInput.value = saved.height || "";
+  if (saved.activity && ACTIVITY_LEVELS[saved.activity]) els.activityInput.value = saved.activity;
+  if (saved.sex === "male" || saved.sex === "female") {
+    const sexInput = document.querySelector(`input[name="sex"][value="${saved.sex}"]`);
+    if (sexInput) sexInput.checked = true;
+  }
+  if (Number.isFinite(Number(saved.targetCalories))) {
+    state.targetTouched = true;
+    state.targetCalories = Number(saved.targetCalories);
+  }
+}
+
 function getSelectedSex() {
-  return document.querySelector('input[name="sex"]:checked')?.value || "unknown";
+  return document.querySelector('input[name="sex"]:checked')?.value || "female";
 }
 
 function getProfile() {
@@ -298,7 +426,7 @@ function getProfile() {
 }
 
 function estimateBmr(profile) {
-  const canUseMifflin = profile.height > 0 && profile.sex !== "unknown";
+  const canUseMifflin = profile.height > 0;
 
   if (canUseMifflin) {
     const sexOffset = profile.sex === "male" ? 5 : -161;
@@ -311,7 +439,7 @@ function estimateBmr(profile) {
   const ageAdjustment = 1 - clamp((profile.age - 30) * 0.003, 0, 0.18);
   return {
     value: profile.weight * 22 * ageAdjustment,
-    method: "快速估算"
+    method: "按体重快速估算"
   };
 }
 
@@ -324,6 +452,82 @@ function getSuggestedTarget(tdee, profile) {
   const floor = getCalorieFloor(profile);
   const moderateDeficit = tdee > 1900 ? 500 : Math.max(250, tdee * 0.18);
   return clamp(roundTo(tdee - moderateDeficit, 25), floor, Math.max(floor, roundTo(tdee - 100, 25)));
+}
+
+function getBmi(profile) {
+  if (!profile.height) return null;
+  const meters = profile.height / 100;
+  return profile.weight / (meters * meters);
+}
+
+function getBmiStatus(bmi) {
+  if (!Number.isFinite(bmi)) {
+    return { label: "填身高显示", className: "bmi-neutral" };
+  }
+  if (bmi < 18.5) {
+    return { label: "偏低", className: "bmi-low" };
+  }
+  if (bmi < 24) {
+    return { label: "正常", className: "bmi-normal" };
+  }
+  if (bmi < 28) {
+    return { label: "偏高", className: "bmi-high" };
+  }
+  return { label: "较高", className: "bmi-high" };
+}
+
+function getMacroTargets(profile, target) {
+  const protein = Math.round(clamp(profile.weight * 1.6, 55, 180));
+  const fat = Math.round(clamp((target * 0.25) / 9, 35, 95));
+  const carbCalories = Math.max(target - protein * 4 - fat * 9, target * 0.25);
+  const carbs = Math.round(carbCalories / 4);
+  return { protein, carbs, fat };
+}
+
+function getReverseTarget(tdee, profile) {
+  const months = clamp(readNumber(els.reverseMonthsInput, 3), 1, 12);
+  const lossKg = clamp(readNumber(els.reverseKgInput, 5), 0.5, 40);
+  const days = months * 30.4;
+  const dailyDeficit = (lossKg * 7700) / days;
+  const rawTarget = tdee - dailyDeficit;
+  const target = clamp(roundTo(rawTarget, 25), getCalorieFloor(profile), Number.parseFloat(els.goalRange.max) || 4500);
+  return { months, lossKg, days, dailyDeficit, target };
+}
+
+function loadCheckins() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHECKINS_KEY) || "[]");
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .filter((item) => item && Number.isFinite(Number(item.weight)) && /^\d{4}-\d{2}-\d{2}$/.test(item.date || ""))
+      .map((item) => ({ date: item.date, weight: Number(item.weight) }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch {
+    return [];
+  }
+}
+
+function saveCheckins() {
+  try {
+    localStorage.setItem(CHECKINS_KEY, JSON.stringify(state.checkins));
+  } catch {
+    // 打卡失败不影响基础计算。
+  }
+}
+
+function recordCheckin(profile) {
+  const weight = clamp(readNumber(els.checkinWeightInput, profile.weight), 35, 250);
+  const date = todayKey();
+  const existing = state.checkins.find((item) => item.date === date);
+
+  if (existing) {
+    existing.weight = weight;
+  } else {
+    state.checkins.push({ date, weight });
+  }
+
+  state.checkins.sort((a, b) => a.date.localeCompare(b.date));
+  saveCheckins();
 }
 
 function setGoalBounds(tdee) {
@@ -360,6 +564,10 @@ function formatSignedKcal(value) {
 
 function formatWeight(value) {
   return `${value.toFixed(1)}kg`;
+}
+
+function formatCompactNumber(value) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 function getWeightChange(tdee, intake, days) {
@@ -414,12 +622,51 @@ function renderForecast(profile, tdee, target) {
     .join("");
 }
 
+function smoothPath(points) {
+  if (!points.length) return "";
+  if (points.length === 1) return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  if (points.length === 2) {
+    return `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)} L ${points[1].x.toFixed(1)} ${points[1].y.toFixed(1)}`;
+  }
+
+  return points
+    .map((point, index) => {
+      if (index === 0) return `M ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+      const previous = points[index - 1];
+      const controlDistance = (point.x - previous.x) * 0.42;
+      const c1x = previous.x + controlDistance;
+      const c1y = previous.y;
+      const c2x = point.x - controlDistance;
+      const c2y = point.y;
+      return `C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+function getActualChartPoints(profile) {
+  if (!state.checkins.length) {
+    return [{ day: 0, weight: profile.weight, label: "当前" }];
+  }
+
+  const firstDate = new Date(`${state.checkins[0].date}T00:00:00`);
+  return state.checkins.map((item) => {
+    const day = Math.max(0, Math.round((new Date(`${item.date}T00:00:00`) - firstDate) / MS_PER_DAY));
+    return { day: Math.min(day, 180), weight: item.weight, label: item.date.slice(5) };
+  });
+}
+
 function renderChart(profile, tdee, target) {
-  const days = [0, 60, 180];
-  const labels = ["今天", "60天", "半年"];
-  const weights = days.map((day) => profile.weight - getWeightChange(tdee, target, day));
-  const minWeight = Math.min(...weights);
-  const maxWeight = Math.max(...weights);
+  const forecastDays = [0, 60, 180];
+  const forecastLabels = ["今天", "60天", "半年"];
+  const forecastData = forecastDays.map((day, index) => ({
+    day,
+    label: forecastLabels[index],
+    weight: profile.weight - getWeightChange(tdee, target, day)
+  }));
+  const actualData = getActualChartPoints(profile);
+  const allWeights = [...forecastData, ...actualData].map((point) => point.weight);
+  const minWeight = Math.min(...allWeights);
+  const maxWeight = Math.max(...allWeights);
   const spread = Math.max(1.8, maxWeight - minWeight);
   const min = minWeight - spread * 0.35;
   const max = maxWeight + spread * 0.35;
@@ -428,24 +675,30 @@ function renderChart(profile, tdee, target) {
   const yMin = 42;
   const yMax = 210;
 
-  const points = weights.map((weight, index) => {
-    const x = xMin + (days[index] / 180) * (xMax - xMin);
-    const y = yMax - ((weight - min) / (max - min)) * (yMax - yMin);
-    return { x, y, weight, label: labels[index] };
+  const toPoint = (point) => ({
+    ...point,
+    x: xMin + (point.day / 180) * (xMax - xMin),
+    y: yMax - ((point.weight - min) / (max - min)) * (yMax - yMin)
   });
 
-  els.chartPath.setAttribute(
-    "d",
-    points.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`).join(" ")
-  );
+  const forecastPoints = forecastData.map(toPoint);
+  const actualPoints = actualData.map(toPoint);
 
-  els.chartPoints.innerHTML = points
+  els.forecastPath.setAttribute("d", smoothPath(forecastPoints));
+  els.actualPath.setAttribute("d", actualPoints.length > 1 ? smoothPath(actualPoints) : "");
+
+  els.chartPoints.innerHTML = [
+    ...forecastPoints.map((point) => ({ ...point, type: "forecast" })),
+    ...actualPoints.map((point) => ({ ...point, type: "actual" }))
+  ]
     .map((point) => {
       const labelY = point.y > 76 ? point.y - 25 : point.y + 42;
+      const circleClass = point.type === "actual" ? "actual-point" : "chart-point";
+      const valueClass = point.type === "actual" ? "chart-value actual-value" : "chart-value";
       return `
         <g>
-          <circle class="chart-point" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="8"></circle>
-          <text class="chart-value" x="${point.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle">${formatWeight(point.weight)}</text>
+          <circle class="${circleClass}" cx="${point.x.toFixed(1)}" cy="${point.y.toFixed(1)}" r="${point.type === "actual" ? 7 : 6}"></circle>
+          <text class="${valueClass}" x="${point.x.toFixed(1)}" y="${labelY.toFixed(1)}" text-anchor="middle">${formatWeight(point.weight)}</text>
           <text class="chart-label" x="${point.x.toFixed(1)}" y="238" text-anchor="middle">${point.label}</text>
         </g>
       `;
@@ -500,8 +753,34 @@ function getMealSplit(target) {
   }));
 }
 
+function getMealSearchText(meal) {
+  return `${meal.name} ${meal.items.map((item) => item.name).join(" ")}`;
+}
+
+function mealMatchesFilter(meal) {
+  const filter = state.activeMealFilter;
+  if (filter === "all") return true;
+
+  const text = getMealSearchText(meal);
+  const seafood = /虾|鱼|三文|鳕|金枪/.test(text);
+  const beef = /牛肉|牛/.test(text);
+  const meat = /鸡|牛|猪|火鸡|虾|鱼|三文|鳕|金枪|里脊/.test(text);
+
+  if (filter === "highProtein") return meal.protein >= 33;
+  if (filter === "vegetarian") return !meat;
+  if (filter === "noSeafood") return !seafood;
+  if (filter === "noBeef") return !beef;
+
+  return true;
+}
+
+function getFilteredMeals(mealType) {
+  return MEALS[mealType.key].filter(mealMatchesFilter);
+}
+
 function getVisibleMeals(mealType) {
-  const meals = MEALS[mealType.key];
+  const meals = getFilteredMeals(mealType);
+  if (!meals.length) return [];
   const offset = state.mealOffsets[mealType.key] % meals.length;
 
   return Array.from({ length: Math.min(VISIBLE_MEALS_PER_TYPE, meals.length) }, (_, index) => {
@@ -599,23 +878,29 @@ function renderMeals(target) {
   const mealSections = split
     .map((mealType) => {
       const visibleMeals = getVisibleMeals(mealType);
+      const filteredMeals = getFilteredMeals(mealType);
       const cards = visibleMeals
         .map((meal) => renderMealCard(mealType, meal, mealType.kcal))
         .join("");
+      const emptyState = `
+        <div class="empty-meals">
+          当前筛选下没有${mealType.label}，换个筛选试试。
+        </div>
+      `;
 
       return `
         <section class="meal-block" aria-label="${mealType.label}推荐">
           <div class="meal-block-header">
             <div class="meal-block-title">
               <h3>${mealType.label}</h3>
-              <span>${mealType.kcal} kcal 左右，本组 ${visibleMeals.length} / ${MEALS[mealType.key].length} 个选择</span>
+              <span>${mealType.kcal} kcal 左右，本组 ${visibleMeals.length} / ${filteredMeals.length} 个选择</span>
             </div>
             <button class="meal-refresh-button" type="button" data-action="refresh" data-meal-type="${mealType.key}" title="换一组">
               ${renderRefreshIcon()}
               <span>换一组</span>
             </button>
           </div>
-          <div class="meal-grid">${cards}</div>
+          <div class="meal-grid">${cards || emptyState}</div>
         </section>
       `;
     })
@@ -661,6 +946,59 @@ function updatePresetButtons(tdee, target) {
   });
 }
 
+function renderSummary(profile, tdee, bmr, target, deficit) {
+  const bmi = getBmi(profile);
+  const bmiStatus = getBmiStatus(bmi);
+
+  els.methodLabel.textContent = bmr.method;
+  els.tdeeValue.textContent = formatKcal(tdee);
+  els.bmrValue.textContent = formatKcal(bmr.value);
+  els.targetValue.textContent = formatKcal(target);
+  els.deficitValue.textContent = formatSignedKcal(deficit);
+  els.goalReadout.textContent = `${formatKcal(target)} kcal`;
+  els.summaryNote.textContent = deficit > 0
+    ? `比消耗少吃 ${Math.round(deficit)} kcal/天，适合温和减脂。`
+    : `比消耗多 ${Math.abs(Math.round(deficit))} kcal/天，更偏维持或增肌。`;
+  els.bmiValue.textContent = Number.isFinite(bmi) ? bmi.toFixed(1) : "--";
+  els.bmiLabel.textContent = `BMI ${bmiStatus.label}`;
+  els.bmiStat.className = `bmi-stat ${bmiStatus.className}`;
+}
+
+function renderReversePlanner(tdee, profile) {
+  const plan = getReverseTarget(tdee, profile);
+  const tooLow = plan.target <= getCalorieFloor(profile) + 1;
+  const roundedDeficit = Math.round(plan.dailyDeficit);
+  const note = tooLow ? "目标偏激进，已按安全下限收住。" : "这是按热量差反推的每日目标。";
+  els.reverseResult.textContent = `想 ${formatCompactNumber(plan.months)} 个月瘦 ${formatCompactNumber(plan.lossKg)} kg，每天约吃 ${formatKcal(plan.target)} kcal，比消耗少 ${roundedDeficit} kcal。${note}`;
+}
+
+function renderMacroTargets(profile, target) {
+  const macros = getMacroTargets(profile, target);
+  els.proteinTarget.textContent = `${macros.protein}g`;
+  els.carbTarget.textContent = `${macros.carbs}g`;
+  els.fatTarget.textContent = `${macros.fat}g`;
+}
+
+function renderCheckinStatus(profile) {
+  if (!els.checkinWeightInput.value) {
+    els.checkinWeightInput.value = profile.weight.toFixed(1);
+  }
+
+  if (!state.checkins.length) {
+    els.checkinStatus.textContent = "还没有体重打卡";
+    return;
+  }
+
+  const latest = state.checkins[state.checkins.length - 1];
+  els.checkinStatus.textContent = `已记录 ${state.checkins.length} 次，最近 ${latest.weight.toFixed(1)}kg`;
+}
+
+function updateFilterChips() {
+  els.filterChips.forEach((chip) => {
+    chip.classList.toggle("is-active", chip.dataset.filter === state.activeMealFilter);
+  });
+}
+
 function updateApp() {
   const profile = getProfile();
   const bmr = estimateBmr(profile);
@@ -671,18 +1009,16 @@ function updateApp() {
   const target = state.targetCalories;
   const deficit = tdee - target;
 
-  els.methodLabel.textContent = bmr.method;
-  els.tdeeValue.textContent = formatKcal(tdee);
-  els.bmrValue.textContent = formatKcal(bmr.value);
-  els.targetValue.textContent = formatKcal(target);
-  els.deficitValue.textContent = formatSignedKcal(deficit);
-  els.goalReadout.textContent = `${formatKcal(target)} kcal`;
-
+  renderSummary(profile, tdee, bmr, target, deficit);
+  renderReversePlanner(tdee, profile);
+  renderMacroTargets(profile, target);
   renderForecast(profile, tdee, target);
   renderChart(profile, tdee, target);
+  renderCheckinStatus(profile);
   renderMeals(target);
   updateHealthNote(profile, tdee, target);
   updatePresetButtons(tdee, target);
+  updateFilterChips();
 }
 
 function setTarget(value) {
@@ -690,10 +1026,12 @@ function setTarget(value) {
   state.targetTouched = true;
   state.targetCalories = clamp(roundTo(value, 25), 1000, max);
   updateApp();
+  saveProfile();
 }
 
 els.profileForm.addEventListener("input", () => {
   updateApp();
+  saveProfile();
 });
 
 els.goalRange.addEventListener("input", () => {
@@ -702,6 +1040,41 @@ els.goalRange.addEventListener("input", () => {
 
 els.goalInput.addEventListener("input", () => {
   setTarget(Number.parseFloat(els.goalInput.value));
+});
+
+els.reverseMonthsInput.addEventListener("input", () => {
+  updateApp();
+});
+
+els.reverseKgInput.addEventListener("input", () => {
+  updateApp();
+});
+
+els.reverseApplyButton.addEventListener("click", () => {
+  const profile = getProfile();
+  const bmr = estimateBmr(profile);
+  const tdee = Math.max(1000, bmr.value * profile.activity.factor);
+  const plan = getReverseTarget(tdee, profile);
+  setTarget(plan.target);
+});
+
+els.checkinButton.addEventListener("click", () => {
+  const profile = getProfile();
+  recordCheckin(profile);
+  updateApp();
+});
+
+els.filterChips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    state.activeMealFilter = chip.dataset.filter || "all";
+    state.mealOffsets = {
+      breakfast: 0,
+      lunch: 0,
+      dinner: 0
+    };
+    renderMeals(state.targetCalories);
+    updateFilterChips();
+  });
 });
 
 els.mealRecommendations.addEventListener("click", (event) => {
@@ -725,8 +1098,9 @@ els.mealRecommendations.addEventListener("click", (event) => {
 
   if (button.dataset.action === "refresh") {
     const mealType = button.dataset.mealType;
-    const meals = MEALS[mealType];
-    if (!meals) return;
+    const mealTypeConfig = MEAL_TYPES.find((item) => item.key === mealType);
+    const meals = mealTypeConfig ? getFilteredMeals(mealTypeConfig) : [];
+    if (!meals.length) return;
 
     state.mealOffsets[mealType] = (state.mealOffsets[mealType] + VISIBLE_MEALS_PER_TYPE) % meals.length;
     renderMeals(state.targetCalories);
@@ -751,15 +1125,19 @@ els.resetButton.addEventListener("click", () => {
   els.ageInput.value = "28";
   els.heightInput.value = "";
   els.activityInput.value = "moderate";
-  document.querySelector('input[name="sex"][value="unknown"]').checked = true;
+  document.querySelector('input[name="sex"][value="female"]').checked = true;
   state.targetTouched = false;
   state.targetCalories = 1600;
+  state.activeMealFilter = "all";
   state.mealOffsets = {
     breakfast: 0,
     lunch: 0,
     dinner: 0
   };
   updateApp();
+  saveProfile();
 });
 
+applySavedProfile();
 updateApp();
+saveProfile();
